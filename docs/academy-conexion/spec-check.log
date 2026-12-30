@@ -1,0 +1,18 @@
+
+> quisqueya-home-crm@0.1.0 spec:check
+> node scripts/spec/check.mjs
+
+Spec Pack: 23 fichas; listas READY o superior: 52%
+Estados: DRAFT 4 · REVIEW 7 · READY 12 · BUILT 0 · VERIFIED 0
+Tipos: Módulo 14 · Global 4 · Integración 5
+Bloqueos: 9
+Aviso: .viltrum/vre-os/spec/integraciones/CAPACIDADES.md: catálogo histórico omitido; investigación no probatoria, no acredita APIs verificadas
+- .viltrum/vre-os/spec/globales/G20-normalizacion-ui.md: falta campo obligatorio nombre
+- .viltrum/vre-os/spec/globales/G20-normalizacion-ui.md: falta campo obligatorio revisores
+- .viltrum/vre-os/spec/globales/G20-normalizacion-ui.md: secciones vacías, con TODO o ausentes: §1, §2, §3, §4, §5, §6, §7, §8, §9
+- .viltrum/vre-os/spec/globales/G21-modularizacion.md: falta campo obligatorio nombre
+- .viltrum/vre-os/spec/globales/G21-modularizacion.md: falta campo obligatorio revisores
+- .viltrum/vre-os/spec/globales/G21-modularizacion.md: secciones vacías, con TODO o ausentes: §1, §2, §3, §4, §5, §6, §7, §8, §9
+- .viltrum/vre-os/spec/globales/G22-etapa2-ui.md: falta campo obligatorio nombre
+- .viltrum/vre-os/spec/globales/G22-etapa2-ui.md: falta campo obligatorio revisores
+- .viltrum/vre-os/spec/globales/G22-etapa2-ui.md: secciones vacías, con TODO o ausentes: §1, §2, §3, §4, §5, §6, §7, §8, §9

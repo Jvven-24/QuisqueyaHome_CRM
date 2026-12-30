@@ -65,6 +65,16 @@ function extraerNotaMinima(summaryHtml: string | undefined | null): number {
   return 80;
 }
 
+function coincideIdentidadMoodle(
+  usuario: { email?: string; idnumber?: string },
+  input: UsuarioMoodleSyncInput,
+): boolean {
+  // El identificador estable permite cambiar el correo sin cambiar de persona.
+  return usuario.idnumber
+    ? usuario.idnumber === `CRM-USER-${input.localUserId}`
+    : usuario.email?.trim().toLowerCase() === input.email.trim().toLowerCase();
+}
+
 export class MoodleAdaptador implements PuertoAprendizaje {
   private readonly baseUrl: string;
   private readonly token: string | null;
@@ -124,49 +134,33 @@ export class MoodleAdaptador implements PuertoAprendizaje {
   async comprobarSalud(): Promise<EstadoLms> {
     const urlCrearCurso = `${this.baseUrl}/course/edit.php?category=1`;
     const urlGestionCursos = `${this.baseUrl}/course/management.php`;
-    try {
-      if (this.token) {
-        const info = await this.llamarWs<{
-          sitename?: string;
-          release?: string;
-          version?: string;
-        }>("core_webservice_get_site_info", {}, 3000);
-        return {
-          disponible: true,
-          url: this.baseUrl,
-          urlCrearCurso,
-          urlGestionCursos,
-          version: info.release ? `Moodle ${info.release}` : "4.5.15 LTS",
-          mensaje: `LMS ${info.sitename || "Quisqueya Academy"} conectado por Web Services REST.`,
-        };
-      }
-
-      const controller = new AbortController();
-      const timeout = setTimeout(() => controller.abort(), 3000);
-      const respuesta = await fetch(this.baseUrl, {
-        method: "GET",
-        signal: controller.signal,
-        cache: "no-store",
-      }).finally(() => clearTimeout(timeout));
-
-      if (respuesta.ok) {
-        return {
-          disponible: true,
-          url: this.baseUrl,
-          urlCrearCurso,
-          urlGestionCursos,
-          version: "4.5.15 LTS",
-          mensaje: "LMS Quisqueya Academy accesible en servidor local.",
-        };
-      }
-
+    if (!this.token) {
       return {
         disponible: false,
         url: this.baseUrl,
         urlCrearCurso,
         urlGestionCursos,
         version: "Desconocida",
-        mensaje: `Moodle respondió con estado HTTP ${respuesta.status}`,
+        mensaje: "Falta configurar la credencial de Moodle en el servidor.",
+      };
+    }
+    try {
+      const info = await this.llamarWs<{
+        userid?: number;
+        sitename?: string;
+        release?: string;
+        version?: string;
+      }>("core_webservice_get_site_info", {}, 3000);
+      if (!info || !Number.isInteger(info.userid) || Number(info.userid) <= 0) {
+        throw new Error("Respuesta de información de Moodle inválida.");
+      }
+      return {
+        disponible: true,
+        url: this.baseUrl,
+        urlCrearCurso,
+        urlGestionCursos,
+        version: info.release ? `Moodle ${info.release}` : "4.5.15 LTS",
+        mensaje: `LMS ${info.sitename || "Quisqueya Academy"} conectado por Web Services REST.`,
       };
     } catch {
       return {
@@ -175,7 +169,7 @@ export class MoodleAdaptador implements PuertoAprendizaje {
         urlCrearCurso,
         urlGestionCursos,
         version: "Inaccesible",
-        mensaje: "Instancia local de Moodle no disponible en 127.0.0.1:9330.",
+        mensaje: "No se pudo verificar la conexión autenticada con Moodle. Revisa disponibilidad, credencial y permisos del servicio.",
       };
     }
   }
@@ -338,7 +332,7 @@ export class MoodleAdaptador implements PuertoAprendizaje {
 
   async asegurarUsuario(input: UsuarioMoodleSyncInput): Promise<{ moodleUserId: number }> {
     if (input.externalIdActual && Number.isFinite(Number(input.externalIdActual))) {
-      const porId = await this.llamarWs<Array<{ id: number }>>(
+      const porId = await this.llamarWs<Array<{ id: number; email?: string; idnumber?: string }>>(
         "core_user_get_users_by_field",
         {
           field: "id",
@@ -346,11 +340,14 @@ export class MoodleAdaptador implements PuertoAprendizaje {
         },
       );
       if (Array.isArray(porId) && porId[0]?.id) {
+        if (!coincideIdentidadMoodle(porId[0], input)) {
+          throw new Error("El vínculo de Moodle no coincide con la identidad del usuario del CRM.");
+        }
         return { moodleUserId: Number(porId[0].id) };
       }
     }
 
-    const porEmail = await this.llamarWs<Array<{ id: number }>>(
+    const porEmail = await this.llamarWs<Array<{ id: number; email?: string; idnumber?: string }>>(
       "core_user_get_users_by_field",
       {
         field: "email",
@@ -358,6 +355,9 @@ export class MoodleAdaptador implements PuertoAprendizaje {
       },
     );
     if (Array.isArray(porEmail) && porEmail[0]?.id) {
+      if (!coincideIdentidadMoodle(porEmail[0], input)) {
+        throw new Error("El correo de Moodle no coincide con la identidad del usuario del CRM.");
+      }
       return { moodleUserId: Number(porEmail[0].id) };
     }
 
@@ -367,7 +367,7 @@ export class MoodleAdaptador implements PuertoAprendizaje {
       .replace(/[^a-z0-9._-]/g, ".") || `crm.user.${input.localUserId}`;
     const username = `${usernameBase}.${input.localUserId}`;
 
-    const porUsername = await this.llamarWs<Array<{ id: number }>>(
+    const porUsername = await this.llamarWs<Array<{ id: number; email?: string; idnumber?: string }>>(
       "core_user_get_users_by_field",
       {
         field: "username",
@@ -375,6 +375,9 @@ export class MoodleAdaptador implements PuertoAprendizaje {
       },
     );
     if (Array.isArray(porUsername) && porUsername[0]?.id) {
+      if (!coincideIdentidadMoodle(porUsername[0], input)) {
+        throw new Error("El usuario de Moodle no coincide con la identidad del usuario del CRM.");
+      }
       return { moodleUserId: Number(porUsername[0].id) };
     }
 
@@ -500,25 +503,16 @@ export class MoodleAdaptador implements PuertoAprendizaje {
     cursoId: string | number,
     moodleUserId?: number,
   ): Promise<EvidenciaLms | null> {
+    // Los IDs de CRM y Moodle pertenecen a sistemas distintos: nunca inferir el vínculo.
+    if (!moodleUserId || !Number.isInteger(moodleUserId) || moodleUserId <= 0) return null;
     const salud = await this.comprobarSalud();
     if (!salud.disponible) return null;
-
-    if (!this.token) {
-      return {
-        usuarioId,
-        cursoId,
-        completado: false,
-        progresoPorcentaje: 0,
-        sincronizadoEn: new Date(),
-        origen: "moodle_local",
-      };
-    }
 
     try {
       const cursoInfo = await this.resolverCursoMoodleId(cursoId);
       if (!cursoInfo) return null;
 
-      const targetMoodleUserId = moodleUserId ?? usuarioId;
+      const targetMoodleUserId = moodleUserId;
       let actividadesCompletadas = 0;
       let actividadesTotales = 0;
       let completadoEnCurso = false;
